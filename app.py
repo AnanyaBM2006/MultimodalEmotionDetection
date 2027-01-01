@@ -161,7 +161,7 @@ def generate_reply(user_text, data, history, client):
         )
     })
     resp = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model="llama-3.1-8b-instant",
         messages=messages,
         temperature=0.85,
         max_tokens=150
