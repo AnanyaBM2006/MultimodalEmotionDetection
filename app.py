@@ -131,7 +131,11 @@ def load_assets():
 
 @st.cache_resource
 def get_groq_client():
-    api_key = st.secrets.get("GROQ_API_KEY", os.environ.get("GROQ_API_KEY", ""))
+    raw_key = st.secrets.get("GROQ_API_KEY", os.environ.get("GROQ_API_KEY", ""))
+    api_key = str(raw_key).strip().strip('"').strip("'")
+    if not api_key:
+        st.error("GROQ_API_KEY is missing in Streamlit Secrets.")
+        st.stop()
     return Groq(api_key=api_key, timeout=30.0)
 
 def predict_tags(text, tokenizer, model, device):
