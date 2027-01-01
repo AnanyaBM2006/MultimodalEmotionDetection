@@ -1,0 +1,5 @@
+streamlit
+torch
+transformers
+groq
+huggingface_hub
