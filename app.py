@@ -138,6 +138,21 @@ def get_groq_client():
         st.stop()
     return Groq(api_key=api_key, timeout=30.0)
 
+@st.cache_resource
+def get_active_groq_model(_client):
+    preferred = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+    try:
+        available = [m.id for m in _client.models.list().data]
+        for m in preferred:
+            if m in available:
+                return m
+        for m in available:
+            if not any(skip in m.lower() for skip in ("whisper", "guard", "tts", "embed", "safeguard")):
+                return m
+    except Exception:
+        pass
+    return "openai/gpt-oss-120b"
+
 def predict_tags(text, tokenizer, model, device):
     enc = tokenizer(text, truncation=True, padding="max_length", max_length=128, return_tensors="pt")
     with torch.no_grad():
@@ -151,6 +166,7 @@ def predict_tags(text, tokenizer, model, device):
     }
 
 def generate_reply(user_text, data, history, client):
+    model_id = get_active_groq_model(client)
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     messages.extend(history[-6:])
     messages.append({
@@ -160,12 +176,15 @@ def generate_reply(user_text, data, history, client):
             f"[Hint -> Sentiment: {data['sentiment']}, Emotion: {data['emotion']}, Intent: {data['intent']}]"
         )
     })
-    resp = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=messages,
-        temperature=0.85,
-        max_tokens=150
-    )
+    kwargs = {
+        "model": model_id,
+        "messages": messages,
+        "temperature": 0.85,
+        "max_tokens": 250,
+    }
+    if "gpt-oss" in model_id:
+        kwargs["reasoning_effort"] = "low"
+    resp = client.chat.completions.create(**kwargs)
     return resp.choices[0].message.content.strip()
 
 def render_analytics_html(data):
