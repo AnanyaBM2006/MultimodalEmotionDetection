@@ -1,9 +1,10 @@
+import gc
 import os
 import streamlit as st
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from transformers import AutoTokenizer, AutoModel
+from transformers import AutoTokenizer, AutoModel, AutoConfig
 from huggingface_hub import hf_hub_download
 from groq import Groq
 
@@ -55,7 +56,7 @@ st.markdown("""
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 MODEL_NAME = "xlm-roberta-base"
-HF_REPO_ID = "AnanyaShasthry/EmotionDetection"  # <-- change this!
+HF_REPO_ID = "AnanyaShasthry/EmotionDetection"
 SENTIMENTS = ["Positive", "Negative", "Neutral"]
 EMOTIONS   = ["Happy", "Sad", "Angry", "Fear", "Disgust", "Surprise", "Neutral"]
 INTENTS    = [
@@ -96,12 +97,13 @@ User: "exam chennagi bardilla, full tension"
 You: "Ayyo beda bidu, mughitu alva. Next paper mele focus maadu, idu manage aagutte!"
 """
 
-# ── Load Model (cached so it only loads once) ─────────────────────────────────
+# ── Load Model (cached, low-RAM AutoConfig init) ──────────────────────────────
 class MultiTaskKanglishModel(nn.Module):
     def __init__(self, model_name, n_sent=3, n_emo=7, n_int=7):
         super().__init__()
-        self.encoder = AutoModel.from_pretrained(model_name)
-        hidden = self.encoder.config.hidden_size
+        config = AutoConfig.from_pretrained(model_name)
+        self.encoder = AutoModel.from_config(config)
+        hidden = config.hidden_size
         self.drop = nn.Dropout(0.2)
         self.sent_head = nn.Linear(hidden, n_sent)
         self.emo_head  = nn.Linear(hidden, n_emo)
@@ -116,11 +118,14 @@ class MultiTaskKanglishModel(nn.Module):
 
 @st.cache_resource
 def load_assets():
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = torch.device("cpu")
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
     ckpt_path = hf_hub_download(repo_id=HF_REPO_ID, filename="best_multitask_model (4).pt")
-    model = MultiTaskKanglishModel(MODEL_NAME, len(SENTIMENTS), len(EMOTIONS), len(INTENTS)).to(device)
-    model.load_state_dict(torch.load(ckpt_path, map_location=device))
+    model = MultiTaskKanglishModel(MODEL_NAME, len(SENTIMENTS), len(EMOTIONS), len(INTENTS))
+    state_dict = torch.load(ckpt_path, map_location=device, weights_only=True)
+    model.load_state_dict(state_dict)
+    del state_dict
+    gc.collect()
     model.eval()
     return tokenizer, model, device
 
